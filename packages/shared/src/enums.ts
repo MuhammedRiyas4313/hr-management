@@ -1,0 +1,61 @@
+export enum RoleCode {
+  SUPER_ADMIN = 'SUPER_ADMIN',
+  HR_ADMIN = 'HR_ADMIN',
+  BRANCH_ADMIN = 'BRANCH_ADMIN',
+  DEPARTMENT_HEAD = 'DEPARTMENT_HEAD',
+  REPORTING_MANAGER = 'REPORTING_MANAGER',
+  FINANCE_ADMIN = 'FINANCE_ADMIN',
+  EMPLOYEE = 'EMPLOYEE',
+}
+
+export enum AccessScope {
+  ORGANIZATION = 'ORGANIZATION',
+  BRANCH = 'BRANCH',
+  DEPARTMENT = 'DEPARTMENT',
+  REPORTING_TREE = 'REPORTING_TREE',
+  SELF = 'SELF',
+}
+
+export enum PermissionCode {
+  // Auth & Users
+  USERS_READ = 'USERS_READ',
+  USERS_MANAGE = 'USERS_MANAGE',
+  ROLES_MANAGE = 'ROLES_MANAGE',
+  AUDIT_READ = 'AUDIT_READ',
+
+  // Branches & Organization
+  BRANCHES_READ = 'BRANCHES_READ',
+  BRANCHES_MANAGE = 'BRANCHES_MANAGE',
+  DEPARTMENTS_READ = 'DEPARTMENTS_READ',
+  DEPARTMENTS_MANAGE = 'DEPARTMENTS_MANAGE',
+  DESIGNATIONS_READ = 'DESIGNATIONS_READ',
+  DESIGNATIONS_MANAGE = 'DESIGNATIONS_MANAGE',
+  SHIFTS_READ = 'SHIFTS_READ',
+  SHIFTS_MANAGE = 'SHIFTS_MANAGE',
+  HOLIDAYS_READ = 'HOLIDAYS_READ',
+  HOLIDAYS_MANAGE = 'HOLIDAYS_MANAGE',
+}
+
+export enum WeekDay {
+  MONDAY = 'MONDAY',
+  TUESDAY = 'TUESDAY',
+  WEDNESDAY = 'WEDNESDAY',
+  THURSDAY = 'THURSDAY',
+  FRIDAY = 'FRIDAY',
+  SATURDAY = 'SATURDAY',
+  SUNDAY = 'SUNDAY',
+}
+
+export interface PaginatedQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}

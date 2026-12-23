@@ -1,0 +1,23 @@
+{
+  "name": "hr-management",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Internal Company HRMS - Modular Monolith",
+  "scripts": {
+    "dev:api": "pnpm --filter @hrms/api run start:dev",
+    "dev:web": "pnpm --filter @hrms/web run dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @hrms/api test",
+    "test:e2e": "pnpm --filter @hrms/api test:e2e",
+    "prisma:validate": "pnpm --filter @hrms/api exec prisma validate",
+    "prisma:generate": "pnpm --filter @hrms/api exec prisma generate",
+    "prisma:migrate": "pnpm --filter @hrms/api exec prisma migrate dev",
+    "prisma:seed": "pnpm --filter @hrms/api exec prisma db seed",
+    "bootstrap:admin": "pnpm --filter @hrms/api run bootstrap:admin"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

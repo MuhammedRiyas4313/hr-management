@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccessScope {
+  ORGANIZATION
+  BRANCH
+  DEPARTMENT
+  REPORTING_TREE
+  SELF
+}
+
+enum WeekDay {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String
+  fullName           String
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(false)
+  passwordChangedAt  DateTime?
+  lastLoginAt        DateTime?
+  primaryBranchId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  primaryBranch      Branch?               @relation("UserPrimaryBranch", fields: [primaryBranchId], references: [id], onDelete: SetNull)
+  managedBranches    Branch[]              @relation("BranchManager")
+  userRoles          UserRole[]
+  branchScopes       UserBranchScope[]
+  departmentScopes   UserDepartmentScope[]
+  refreshTokens      RefreshToken[]
+  auditLogs          AuditLog[]            @relation("AuditActor")
+
+  @@index([isActive])
+  @@index([primaryBranchId])
+}
+
+model Role {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  description String?
+  scope       AccessScope @default(SELF)
+  isSystem    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  assignedAt   DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model UserBranchScope {
+  userId     String
+  branchId   String
+  assignedAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+model UserDepartmentScope {
+  userId       String
+  departmentId String
+  assignedAt   DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@id([userId, departmentId])
+  @@index([departmentId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  branchId    String?
+  beforeJson  Json?
+  afterJson   Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([branchId, createdAt])
+}
+
+model Branch {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  name          String
+  addressLine1  String?
+  addressLine2  String?
+  city          String?
+  state         String?
+  country       String?
+  postalCode    String?
+  phone         String?
+  email         String?
+  timezone      String    @default("Asia/Kolkata")
+  workingDays   WeekDay[] @default([MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY])
+  managerUserId String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  manager           User?              @relation("BranchManager", fields: [managerUserId], references: [id], onDelete: SetNull)
+  primaryUsers      User[]             @relation("UserPrimaryBranch")
+  userScopes        UserBranchScope[]
+  branchDepartments BranchDepartment[]
+  shifts            Shift[]
+  holidays          BranchHoliday[]
+
+  @@index([isActive])
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branchDepartments BranchDepartment[]
+  userScopes        UserDepartmentScope[]
+
+  @@index([isActive])
+}
+
+model BranchDepartment {
+  id           String   @id @default(cuid())
+  branchId     String
+  departmentId String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, departmentId])
+  @@index([departmentId])
+}
+
+model Designation {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  title     String
+  level     Int      @default(1)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+model Shift {
+  id                String   @id @default(cuid())
+  branchId          String
+  code              String
+  name              String
+  startTime         String
+  endTime           String
+  breakMinutes      Int      @default(60)
+  graceLateMinutes  Int      @default(15)
+  graceEarlyMinutes Int      @default(15)
+  isOvernight       Boolean  @default(false)
+  isRotational      Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, code])
+  @@index([branchId, isActive])
+}
+
+model BranchHoliday {
+  id          String   @id @default(cuid())
+  branchId    String
+  name        String
+  holidayDate DateTime @db.Date
+  isOptional  Boolean  @default(false)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, holidayDate, name])
+  @@index([branchId, holidayDate])
+}
