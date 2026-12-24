@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthUserDto } from '@hrms/shared';
 import { Request } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -6,6 +7,7 @@ import { AllowPasswordChangePending } from '../../common/decorators/permissions.
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { AuthService } from './auth.service';
+import { ActivateInvitationDto } from './dto/activate-invitation.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -54,5 +56,23 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUserDto): AuthUserDto {
     return user;
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @Get('invitations/validate')
+  validateInvitation(@Query('token') token: string) {
+    return this.authService.validateInvitation(token);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('invitations/activate')
+  @HttpCode(HttpStatus.OK)
+  activateInvitation(@Body() dto: ActivateInvitationDto, @Req() req: Request) {
+    return this.authService.activateInvitation(dto.token, dto.password, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
   }
 }

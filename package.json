@@ -4,8 +4,9 @@
   "version": "0.1.0",
   "description": "Internal Company HRMS - Modular Monolith",
   "scripts": {
-    "dev:api": "pnpm --filter @hrms/api run start:dev",
-    "dev:web": "pnpm --filter @hrms/web run dev",
+    "dev": "concurrently -k -n API,WEB -c blue,green \"pnpm --filter @hrms/api start:dev\" \"pnpm --filter @hrms/web dev\"",
+    "dev:api": "pnpm --filter @hrms/api start:dev",
+    "dev:web": "pnpm --filter @hrms/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @hrms/api test",
@@ -19,5 +20,8 @@
   "engines": {
     "node": ">=20.0.0",
     "pnpm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

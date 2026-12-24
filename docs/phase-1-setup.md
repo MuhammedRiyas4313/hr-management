@@ -61,3 +61,10 @@ pnpm typecheck
 pnpm test
 pnpm test:e2e
 ```
+
+---
+
+## Authentication & Employee Account Provisioning
+- Employees do **not** self-register. Authorized HR / `SUPER_ADMIN` users provision an account (`PENDING_ACTIVATION`) from the employee's profile, which sends a single-use 24-hour invitation link (`/activate-account?token=...`).
+- Only SHA-256 hashes of invitation tokens are stored in `EmployeeInvitation`; passwords are set by the employee during activation and hashed with **Argon2id**.
+- Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `APP_WEB_URL` in `apps/api/.env`. When `SMTP_HOST` is empty in development, authorized admins receive an in-UI activation link preview.

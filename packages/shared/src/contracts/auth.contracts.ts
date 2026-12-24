@@ -26,6 +26,7 @@ export interface AuthUserDto {
   fullName: string;
   isActive: boolean;
   mustChangePassword: boolean;
+  employeeId: string | null;
   primaryBranchId: string | null;
   permittedBranchIds: string[];
   permittedDepartmentIds: string[];

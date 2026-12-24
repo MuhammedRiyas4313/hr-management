@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AccessScope, AuthTokenResponse, AuthUserDto } from '@hrms/shared';
+import { AccessScope, AuthTokenResponse, AuthUserDto, ValidateInvitationResponseDto } from '@hrms/shared';
+import { UserAccountStatus, UserPermissionEffect } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
@@ -53,12 +54,18 @@ export class AuthService {
             },
           },
         },
+        userPermissions: {
+          include: {
+            permission: { select: { code: true } },
+          },
+        },
         branchScopes: { select: { branchId: true } },
         departmentScopes: { select: { departmentId: true } },
+        employeeProfile: { select: { id: true } },
       },
     });
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.accountStatus !== UserAccountStatus.ACTIVE) {
       throw new UnauthorizedException('User account is inactive or not found');
     }
 
@@ -81,6 +88,17 @@ export class AuthService {
       }
     }
 
+    for (const up of user.userPermissions) {
+      if (up.effect === UserPermissionEffect.GRANT) {
+        permissionsSet.add(up.permission.code);
+      }
+    }
+    for (const up of user.userPermissions) {
+      if (up.effect === UserPermissionEffect.DENY) {
+        permissionsSet.delete(up.permission.code);
+      }
+    }
+
     const permittedBranchIds = new Set<string>(user.branchScopes.map((b) => b.branchId));
     if (user.primaryBranchId) {
       permittedBranchIds.add(user.primaryBranchId);
@@ -92,6 +110,7 @@ export class AuthService {
       fullName: user.fullName,
       isActive: user.isActive,
       mustChangePassword: user.mustChangePassword,
+      employeeId: user.employeeProfile?.id ?? null,
       primaryBranchId: user.primaryBranchId,
       permittedBranchIds: Array.from(permittedBranchIds),
       permittedDepartmentIds: user.departmentScopes.map((d) => d.departmentId),
@@ -137,7 +156,7 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const userRecord = await this.prisma.user.findUnique({ where: { email } });
 
-    if (!userRecord || !userRecord.isActive) {
+    if (!userRecord || !userRecord.isActive || userRecord.accountStatus !== UserAccountStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -252,5 +271,134 @@ export class AuthService {
     });
 
     return this.getAuthUserById(userId);
+  }
+
+  private maskEmail(email: string): string {
+    const [local, domain] = email.split('@');
+    if (!local || !domain) return '***';
+    const visible = local.slice(0, Math.min(2, local.length));
+    return `${visible}***@${domain}`;
+  }
+
+  async validateInvitation(rawToken: string): Promise<ValidateInvitationResponseDto> {
+    if (!rawToken || rawToken.trim().length < 32) {
+      return { valid: false, reason: 'INVALID_OR_EXPIRED' };
+    }
+    const tokenHash = this.hashToken(rawToken.trim());
+    const invitation = await this.prisma.employeeInvitation.findUnique({
+      where: { tokenHash },
+      include: {
+        user: { select: { email: true, accountStatus: true } },
+        employee: { select: { displayName: true } },
+      },
+    });
+
+    if (
+      !invitation ||
+      invitation.usedAt ||
+      invitation.revokedAt ||
+      invitation.expiresAt <= new Date() ||
+      invitation.user.accountStatus !== UserAccountStatus.PENDING_ACTIVATION
+    ) {
+      return { valid: false, reason: 'INVALID_OR_EXPIRED' };
+    }
+
+    return {
+      valid: true,
+      expiresAt: invitation.expiresAt.toISOString(),
+      employeeName: invitation.employee.displayName,
+      officialEmailMasked: this.maskEmail(invitation.user.email),
+    };
+  }
+
+  async activateInvitation(
+    rawToken: string,
+    password: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ): Promise<{ success: boolean; message: string }> {
+    const tokenHash = this.hashToken(rawToken.trim());
+    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+    const now = new Date();
+
+    const activated = await this.prisma.$transaction(async (tx) => {
+      const invitation = await tx.employeeInvitation.findUnique({
+        where: { tokenHash },
+        include: {
+          user: { select: { id: true, accountStatus: true } },
+          employee: { select: { id: true, branchId: true } },
+        },
+      });
+
+      if (
+        !invitation ||
+        invitation.usedAt ||
+        invitation.revokedAt ||
+        invitation.expiresAt <= now ||
+        invitation.user.accountStatus !== UserAccountStatus.PENDING_ACTIVATION
+      ) {
+        throw new BadRequestException('Invitation is invalid, expired, or already used');
+      }
+
+      // Single-use atomic guard inside transaction
+      const marked = await tx.employeeInvitation.updateMany({
+        where: { id: invitation.id, usedAt: null, revokedAt: null },
+        data: { usedAt: now },
+      });
+      if (marked.count !== 1) {
+        throw new BadRequestException('Invitation has already been consumed');
+      }
+
+      // Revoke any other outstanding invitations for this user
+      await tx.employeeInvitation.updateMany({
+        where: {
+          userId: invitation.userId,
+          id: { not: invitation.id },
+          usedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+
+      await tx.user.update({
+        where: { id: invitation.userId },
+        data: {
+          passwordHash,
+          accountStatus: UserAccountStatus.ACTIVE,
+          isActive: true,
+          activatedAt: now,
+          passwordChangedAt: now,
+          mustChangePassword: false,
+        },
+      });
+
+      await tx.employeeLifecycleEvent.create({
+        data: {
+          employeeId: invitation.employeeId,
+          eventType: 'ACCOUNT_ACTIVATED',
+          title: 'Employee Account Activated',
+          description: 'Employee completed invitation activation and set their password.',
+          effectiveDate: now,
+          performedByUserId: invitation.userId,
+        },
+      });
+
+      return invitation;
+    });
+
+    await this.auditService.log({
+      actorUserId: activated.userId,
+      action: 'AUTH_ACCOUNT_ACTIVATED',
+      entityType: 'User',
+      entityId: activated.userId,
+      branchId: activated.employee.branchId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      afterJson: { employeeId: activated.employeeId, invitationId: activated.id },
+    });
+
+    return {
+      success: true,
+      message: 'Account activated successfully. You may now sign in with your official email and password.',
+    };
   }
 }

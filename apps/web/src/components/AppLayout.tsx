@@ -1,4 +1,16 @@
-import { Building2, LayoutDashboard, LogOut, Moon, Network, ShieldCheck, Sun } from 'lucide-react';
+import {
+  BarChart3,
+  Building2,
+  ClipboardCheck,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Network,
+  ShieldCheck,
+  Sun,
+  UserCircle,
+  Users,
+} from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { PermissionCode } from '@hrms/shared';
 import { Badge, Button } from '@/components/ui/primitives';
@@ -35,6 +47,30 @@ export function AppLayout() {
 
   const navItems = [
     { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true },
+    {
+      to: '/employees/dashboard',
+      label: 'Employee Analytics',
+      icon: BarChart3,
+      show: user.permissions.includes(PermissionCode.EMPLOYEE_REPORT_VIEW),
+    },
+    {
+      to: '/employees',
+      label: 'Employees',
+      icon: Users,
+      show: user.permissions.includes(PermissionCode.EMPLOYEE_VIEW),
+    },
+    {
+      to: '/onboarding/templates',
+      label: 'Onboarding',
+      icon: ClipboardCheck,
+      show: user.permissions.includes(PermissionCode.EMPLOYEE_ONBOARDING_VIEW),
+    },
+    {
+      to: '/me',
+      label: 'My Profile',
+      icon: UserCircle,
+      show: user.permissions.includes(PermissionCode.EMPLOYEE_SELF_VIEW),
+    },
     {
       to: '/branches',
       label: 'Branches',

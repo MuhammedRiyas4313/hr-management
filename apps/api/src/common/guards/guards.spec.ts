@@ -11,6 +11,7 @@ function makeUser(overrides: Partial<AuthUserDto> = {}): AuthUserDto {
     fullName: 'Test User',
     isActive: true,
     mustChangePassword: false,
+    employeeId: null,
     primaryBranchId: 'branch-1',
     permittedBranchIds: ['branch-1'],
     permittedDepartmentIds: [],

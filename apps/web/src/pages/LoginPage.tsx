@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { AuthTokenResponse } from '@hrms/shared';
+import { PermissionCode, type AuthTokenResponse } from '@hrms/shared';
 import { Button, Card, Input } from '@/components/ui/primitives';
 import { apiFetch, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -23,7 +23,18 @@ export function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setSession(res.accessToken, res.refreshToken, res.user);
-      navigate(res.user.mustChangePassword ? '/change-password' : '/');
+      if (res.user.mustChangePassword) {
+        navigate('/change-password');
+      } else if (
+        res.user.roles.some((r) => r.code === 'SUPER_ADMIN') ||
+        res.user.permissions.includes(PermissionCode.USERS_MANAGE)
+      ) {
+        navigate('/');
+      } else if (res.user.permissions.includes(PermissionCode.EMPLOYEE_REPORT_VIEW)) {
+        navigate('/employees/dashboard');
+      } else {
+        navigate('/me');
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Login failed');
     } finally {

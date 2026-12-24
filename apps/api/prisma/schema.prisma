@@ -15,6 +15,18 @@ enum AccessScope {
   SELF
 }
 
+enum UserPermissionEffect {
+  GRANT
+  DENY
+}
+
+enum UserAccountStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
 enum WeekDay {
   MONDAY
   TUESDAY
@@ -26,27 +38,36 @@ enum WeekDay {
 }
 
 model User {
-  id                 String    @id @default(cuid())
-  email              String    @unique
+  id                 String            @id @default(cuid())
+  email              String            @unique
   passwordHash       String
   fullName           String
-  isActive           Boolean   @default(true)
-  mustChangePassword Boolean   @default(false)
+  isActive           Boolean           @default(true)
+  accountStatus      UserAccountStatus @default(ACTIVE)
+  mustChangePassword Boolean           @default(false)
   passwordChangedAt  DateTime?
+  activatedAt        DateTime?
+  suspendedAt        DateTime?
   lastLoginAt        DateTime?
   primaryBranchId    String?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   primaryBranch      Branch?               @relation("UserPrimaryBranch", fields: [primaryBranchId], references: [id], onDelete: SetNull)
   managedBranches    Branch[]              @relation("BranchManager")
   userRoles          UserRole[]
+  userPermissions    UserPermission[]      @relation("UserPermissionTarget")
+  grantedPermissions UserPermission[]      @relation("UserPermissionActor")
   branchScopes       UserBranchScope[]
   departmentScopes   UserDepartmentScope[]
   refreshTokens      RefreshToken[]
   auditLogs          AuditLog[]            @relation("AuditActor")
+  employeeProfile    Employee?             @relation("EmployeeUser")
+  invitations        EmployeeInvitation[]  @relation("InvitationUser")
+  createdInvitations EmployeeInvitation[]  @relation("InvitationCreator")
+  reportingChanges   EmployeeReportingHistory[] @relation("ReportingHistoryActor")
 
-  @@index([isActive])
+  @@index([isActive, accountStatus])
   @@index([primaryBranchId])
 }
 
@@ -72,6 +93,7 @@ model Permission {
   createdAt   DateTime @default(now())
 
   rolePermissions RolePermission[]
+  userPermissions UserPermission[]
 }
 
 model RolePermission {
@@ -181,6 +203,8 @@ model Branch {
   branchDepartments BranchDepartment[]
   shifts            Shift[]
   holidays          BranchHoliday[]
+  employees         Employee[]
+  employeeBranchAssignments EmployeeBranchAssignment[]
 
   @@index([isActive])
 }
@@ -196,6 +220,7 @@ model Department {
 
   branchDepartments BranchDepartment[]
   userScopes        UserDepartmentScope[]
+  employees         Employee[]
 
   @@index([isActive])
 }
@@ -222,6 +247,8 @@ model Designation {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  employees Employee[]
 
   @@index([isActive])
 }
@@ -262,4 +289,379 @@ model BranchHoliday {
 
   @@unique([branchId, holidayDate, name])
   @@index([branchId, holidayDate])
+}
+
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  TEMPORARY
+}
+
+enum EmploymentStatus {
+  DRAFT
+  ONBOARDING
+  PROBATION
+  ACTIVE
+  NOTICE_PERIOD
+  RESIGNED
+  TERMINATED
+  RETIRED
+  ARCHIVED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  NON_BINARY
+  PREFER_NOT_TO_SAY
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+  PREFER_NOT_TO_SAY
+}
+
+enum BranchAssignmentType {
+  PRIMARY
+  TEMPORARY
+}
+
+enum BranchAssignmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum DocumentType {
+  PROFILE_PHOTO
+  RESUME
+  OFFER_LETTER
+  APPOINTMENT_LETTER
+  ID_PROOF
+  ADDRESS_PROOF
+  EDUCATION_CERTIFICATE
+  EXPERIENCE_LETTER
+  CONTRACT
+  OTHER
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OnboardingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OnboardingTaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+model EmployeeCodeSequence {
+  year      Int      @id
+  lastSeq   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model Employee {
+  id                         String           @id @default(uuid())
+  employeeCode               String           @unique
+  firstName                  String
+  middleName                 String?
+  lastName                   String
+  displayName                String
+  profilePhoto               String?
+  dateOfBirth                DateTime?        @db.Date
+  gender                     Gender?
+  maritalStatus              MaritalStatus?
+  personalEmail              String?
+  officialEmail              String?          @unique
+  mobileNumber               String?
+  alternateMobileNumber      String?
+  currentAddress             String?
+  permanentAddress           String?
+  emergencyContactName       String?
+  emergencyContactRelationship String?
+  emergencyContactNumber     String?
+  bloodGroup                 String?
+  joiningDate                DateTime         @db.Date
+  confirmationDate           DateTime?        @db.Date
+  probationEndDate           DateTime?        @db.Date
+  employmentType             EmploymentType   @default(FULL_TIME)
+  employmentStatus           EmploymentStatus @default(ONBOARDING)
+  workLocation               String?
+  branchId                   String
+  departmentId               String
+  designationId              String
+  reportingManagerId         String?
+  userId                     String?          @unique
+  archivedAt                 DateTime?
+  archiveReason              String?
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+
+  branch            Branch                      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department        Department                  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  designation       Designation                 @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  reportingManager  Employee?                   @relation("EmployeeReporting", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  directReports     Employee[]                  @relation("EmployeeReporting")
+  user              User?                       @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  sensitiveInfo     EmployeeSensitiveInfo?
+  employmentHistory EmployeeEmploymentHistory[]
+  branchAssignments EmployeeBranchAssignment[]
+  documents         EmployeeDocument[]
+  onboardings       EmployeeOnboarding[]
+  lifecycleEvents   EmployeeLifecycleEvent[]
+  invitations       EmployeeInvitation[]
+  reportingHistory  EmployeeReportingHistory[] @relation("ReportingHistoryEmployee")
+  previousManagedHistory EmployeeReportingHistory[] @relation("ReportingHistoryPrevManager")
+  newManagedHistory      EmployeeReportingHistory[] @relation("ReportingHistoryNewManager")
+
+  @@index([branchId, employmentStatus])
+  @@index([departmentId])
+  @@index([designationId])
+  @@index([reportingManagerId])
+  @@index([employmentStatus])
+  @@index([employmentType])
+  @@index([joiningDate])
+}
+
+model EmployeeSensitiveInfo {
+  id                 String   @id @default(uuid())
+  employeeId         String   @unique
+  nationalIdNumber   String?
+  taxIdNumber        String?
+  passportNumber     String?
+  bankAccountSummary String?
+  medicalNotes       String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+}
+
+model EmployeeEmploymentHistory {
+  id              String    @id @default(uuid())
+  employeeId      String
+  changeType      String
+  previousValue   Json?
+  newValue        Json?
+  effectiveFrom   DateTime  @db.Date
+  effectiveTo     DateTime? @db.Date
+  reason          String?
+  changedByUserId String?
+  createdAt       DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, effectiveFrom])
+  @@index([employeeId, createdAt])
+}
+
+model EmployeeBranchAssignment {
+  id              String                 @id @default(uuid())
+  employeeId      String
+  branchId        String
+  assignmentType  BranchAssignmentType   @default(PRIMARY)
+  status          BranchAssignmentStatus @default(ACTIVE)
+  effectiveFrom   DateTime               @db.Date
+  effectiveTo     DateTime?              @db.Date
+  reason          String?
+  createdByUserId String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, assignmentType, status])
+  @@index([branchId, status])
+}
+
+model EmployeeDocument {
+  id                 String                     @id @default(uuid())
+  employeeId         String
+  documentType       DocumentType
+  documentName       String
+  originalFileName   String
+  storageKey         String                     @unique
+  mimeType           String
+  fileSize           Int
+  issueDate          DateTime?                  @db.Date
+  expiryDate         DateTime?                  @db.Date
+  uploadedByUserId   String?
+  uploadedAt         DateTime                   @default(now())
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  rejectionReason    String?
+  isSuperseded       Boolean                    @default(false)
+  supersededById     String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, documentType])
+  @@index([employeeId, isSuperseded])
+  @@index([verificationStatus])
+}
+
+model OnboardingTemplate {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks       OnboardingTemplateTask[]
+  onboardings EmployeeOnboarding[]
+
+  @@index([isActive])
+}
+
+model OnboardingTemplateTask {
+  id               String  @id @default(uuid())
+  templateId       String
+  title            String
+  description      String?
+  defaultOwnerRole String?
+  dueDaysFromStart Int     @default(7)
+  sortOrder        Int     @default(0)
+  isRequired       Boolean @default(true)
+
+  template OnboardingTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+}
+
+model EmployeeOnboarding {
+  id              String           @id @default(uuid())
+  employeeId      String
+  templateId      String?
+  status          OnboardingStatus @default(IN_PROGRESS)
+  startDate       DateTime         @db.Date
+  completedAt     DateTime?
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  employee Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  template OnboardingTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  tasks    EmployeeOnboardingTask[]
+
+  @@index([employeeId, status])
+}
+
+model EmployeeOnboardingTask {
+  id                String               @id @default(uuid())
+  onboardingId      String
+  templateTaskId    String?
+  title             String
+  description       String?
+  assignedToUserId  String?
+  dueDate           DateTime?            @db.Date
+  status            OnboardingTaskStatus @default(PENDING)
+  completedAt       DateTime?
+  completedByUserId String?
+  notes             String?
+  sortOrder         Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  onboarding EmployeeOnboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+
+  @@index([onboardingId, status])
+  @@index([assignedToUserId, status])
+}
+
+model EmployeeLifecycleEvent {
+  id                String   @id @default(uuid())
+  employeeId        String
+  eventType         String
+  title             String
+  description       String?
+  effectiveDate     DateTime @db.Date
+  metadata          Json?
+  performedByUserId String?
+  createdAt         DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, effectiveDate])
+  @@index([employeeId, createdAt])
+}
+
+model EmployeeInvitation {
+  id              String    @id @default(uuid())
+  userId          String
+  employeeId      String
+  tokenHash       String    @unique
+  expiresAt       DateTime
+  usedAt          DateTime?
+  revokedAt       DateTime?
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+
+  user      User     @relation("InvitationUser", fields: [userId], references: [id], onDelete: Cascade)
+  employee  Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  createdBy User?    @relation("InvitationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, createdAt])
+  @@index([userId, usedAt, revokedAt])
+  @@index([expiresAt])
+}
+
+model UserPermission {
+  id              String               @id @default(uuid())
+  userId          String
+  permissionId    String
+  effect          UserPermissionEffect @default(GRANT)
+  grantedByUserId String?
+  reason          String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  user       User       @relation("UserPermissionTarget", fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedBy  User?      @relation("UserPermissionActor", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permissionId])
+  @@index([userId, effect])
+}
+
+model EmployeeReportingHistory {
+  id                String   @id @default(uuid())
+  employeeId        String
+  previousManagerId String?
+  newManagerId      String?
+  effectiveDate     DateTime @db.Date
+  reason            String?
+  changedByUserId   String?
+  createdAt         DateTime @default(now())
+
+  employee        Employee  @relation("ReportingHistoryEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  previousManager Employee? @relation("ReportingHistoryPrevManager", fields: [previousManagerId], references: [id], onDelete: SetNull)
+  newManager      Employee? @relation("ReportingHistoryNewManager", fields: [newManagerId], references: [id], onDelete: SetNull)
+  changedBy       User?     @relation("ReportingHistoryActor", fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, effectiveDate])
+  @@index([employeeId, createdAt])
 }
